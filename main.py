@@ -4,13 +4,77 @@ import numpy as np
 import math
 import sys
 
+# ======================== MatrixEditor 定义 ========================
+class MatrixEditor:
+    def __init__(self, manager, topleft, shape, cell_size=(60, 28), init_matrix=None, readonly=False):
+        """
+        manager: pygame_gui.UIManager
+        topleft: (x, y) 控件左上角
+        shape: (rows, cols)
+        cell_size: 每个输入框的大小
+        init_matrix: 初始np.ndarray
+        readonly: 是否只读
+        """
+        self.shape = shape
+        self.entries = []
+        x0, y0 = topleft
+        w, h = cell_size
+        for i in range(shape[0]):
+            row = []
+            for j in range(shape[1]):
+                rect = pygame.Rect((x0 + j * (w + 8), y0 + i * (h + 8)), (w, h))
+                entry = pygame_gui.elements.UITextEntryLine(relative_rect=rect, manager=manager)
+                if readonly:
+                    entry.disable()
+                row.append(entry)
+            self.entries.append(row)
+        if init_matrix is not None:
+            self.set_matrix(init_matrix)
+    def get_matrix(self):
+        mat = np.zeros(self.shape)
+        for i in range(self.shape[0]):
+            for j in range(self.shape[1]):
+                try:
+                    v = float(self.entries[i][j].get_text())
+                except ValueError:
+                    v = 0.0
+                mat[i,j] = v
+        return mat
+    def set_matrix(self, mat):
+        for i in range(self.shape[0]):
+            for j in range(self.shape[1]):
+                self.entries[i][j].set_text(f"{mat[i,j]:.3f}")
+    def set_readonly(self, readonly=True):
+        for row in self.entries:
+            for entry in row:
+                if readonly:
+                    entry.disable()
+                else:
+                    entry.enable()
+    def hide(self):
+        for row in self.entries:
+            for entry in row:
+                entry.hide()
+    def show(self):
+        for row in self.entries:
+            for entry in row:
+                entry.show()
+    def set_position(self, topleft):
+        x0, y0 = topleft
+        w = self.entries[0][0].rect.width
+        h = self.entries[0][0].rect.height
+        for i in range(self.shape[0]):
+            for j in range(self.shape[1]):
+                self.entries[i][j].set_relative_position((x0 + j * (w + 8), y0 + i * (h + 8)))
+
+# ======================== 主程序 ========================
 pygame.init()
 screen = pygame.display.set_mode((800, 800))
 pygame.display.set_caption("2x2 Matrix Transform Demo")
 clock = pygame.time.Clock()
 manager = pygame_gui.UIManager((800, 800))
 
-OFFSET = np.array([400, 400])    # origin at center
+OFFSET = np.array([400, 400])
 AXIS_LEN = 300
 
 points = np.array([
@@ -77,7 +141,7 @@ font_purple = pygame.font.SysFont("Arial", 20, bold=True)
 angle_deg = 0
 scale = 1.0
 
-# Angle and scale entry boxes (English)
+# -------- Angle and scale entry boxes --------
 angle_entry = pygame_gui.elements.UITextEntryLine(
     relative_rect=pygame.Rect((600, 20), (80, 30)),
     manager=manager
@@ -98,6 +162,17 @@ scale_label = pygame_gui.elements.UILabel(
     text="Scale:",
     manager=manager
 )
+
+# -------- 矩阵显示控件 --------
+rot_editor = MatrixEditor(manager, (30, 120), (2, 2), readonly=True)
+scale_editor = MatrixEditor(manager, (200, 120), (2, 2), readonly=True)
+comp_editor = MatrixEditor(manager, (400, 120), (2, 2), readonly=True)
+
+rot_label = pygame_gui.elements.UILabel(pygame.Rect((30, 90, 100, 24)), "Rotation", manager)
+x_label   = pygame_gui.elements.UILabel(pygame.Rect((155, 140, 30, 24)), "×", manager)
+scale_label2 = pygame_gui.elements.UILabel(pygame.Rect((200, 90, 100, 24)), "Scale", manager)
+eq_label  = pygame_gui.elements.UILabel(pygame.Rect((370, 140, 30, 24)), "=", manager)
+comp_label = pygame_gui.elements.UILabel(pygame.Rect((400, 90, 120, 24)), "Transform", manager)
 
 reset_pressed = False  # 防止长按R键多次复位
 
@@ -162,9 +237,16 @@ while running:
         [scale, 0],
         [0, scale]
     ])
+    # Final transformation matrix (scale * rotation)
+    composed = S @ R
     # Apply: first rotate, then scale
     rotated = apply_matrix(points, R)
     transformed_points = apply_matrix(rotated, S)
+
+    # 更新矩阵显示
+    rot_editor.set_matrix(R)
+    scale_editor.set_matrix(S)
+    comp_editor.set_matrix(composed)
 
     screen.fill((255, 255, 255))
     draw_cartesian_axes_full(screen, OFFSET, 800, 800, tick=10, axis_len=AXIS_LEN, font=font)
