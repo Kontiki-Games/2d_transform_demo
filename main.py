@@ -22,14 +22,12 @@ points = np.array([
 
 def draw_cartesian_axes_full(screen, origin, width, height, tick=10, axis_len=300, font=None):
     ox, oy = origin
-    # X axis positive
     pygame.draw.line(screen, (255, 0, 0), (ox, oy), (ox + axis_len, oy), 3)
     pygame.draw.polygon(screen, (255, 0, 0), [
         (ox + axis_len, oy),
         (ox + axis_len - 12, oy - 5),
         (ox + axis_len - 12, oy + 5)
     ])
-    # X axis negative
     pygame.draw.line(screen, (255, 0, 0), (ox, oy), (ox - axis_len, oy), 3)
     pygame.draw.polygon(screen, (255, 0, 0), [
         (ox - axis_len, oy),
@@ -39,14 +37,12 @@ def draw_cartesian_axes_full(screen, origin, width, height, tick=10, axis_len=30
     for x in range(tick, axis_len, tick):
         pygame.draw.line(screen, (255,0,0), (ox + x, oy - 4), (ox + x, oy + 4), 1)
         pygame.draw.line(screen, (255,0,0), (ox - x, oy - 4), (ox - x, oy + 4), 1)
-    # Y axis positive (down, in Pygame)
     pygame.draw.line(screen, (0, 0, 255), (ox, oy), (ox, oy + axis_len), 3)
     pygame.draw.polygon(screen, (0,0,255), [
         (ox, oy + axis_len),
         (ox - 5, oy + axis_len - 12),
         (ox + 5, oy + axis_len - 12)
     ])
-    # Y axis negative (up)
     pygame.draw.line(screen, (0, 0, 255), (ox, oy), (ox, oy - axis_len), 3)
     pygame.draw.polygon(screen, (0,0,255), [
         (ox, oy - axis_len),
@@ -81,7 +77,7 @@ font_purple = pygame.font.SysFont("Arial", 20, bold=True)
 angle_deg = 0
 scale = 1.0
 
-# Angle input
+# Angle and scale entry boxes (English)
 angle_entry = pygame_gui.elements.UITextEntryLine(
     relative_rect=pygame.Rect((600, 20), (80, 30)),
     manager=manager
@@ -92,8 +88,6 @@ angle_label = pygame_gui.elements.UILabel(
     text="Angle (°):",
     manager=manager
 )
-
-# Scale input
 scale_entry = pygame_gui.elements.UITextEntryLine(
     relative_rect=pygame.Rect((600, 60), (80, 30)),
     manager=manager
@@ -105,6 +99,8 @@ scale_label = pygame_gui.elements.UILabel(
     manager=manager
 )
 
+reset_pressed = False  # 防止长按R键多次复位
+
 running = True
 while running:
     time_delta = clock.tick(60) / 1000.0
@@ -112,36 +108,42 @@ while running:
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
             running = False
-        # Keyboard: arrow keys for angle/scale
-        if event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_UP:
-                angle_deg += 5
-                angle_entry.set_text(str(angle_deg))
-            if event.key == pygame.K_DOWN:
-                angle_deg -= 5
-                angle_entry.set_text(str(angle_deg))
-            if event.key == pygame.K_r:
-                angle_deg = 0
-                angle_entry.set_text(str(angle_deg))
-                scale = 1.0
-                scale_entry.set_text(f"{scale:.2f}")
-            if event.key == pygame.K_RIGHT:
-                scale = min(scale + 0.05, 5.0)
-                scale_entry.set_text(f"{scale:.2f}")
-            if event.key == pygame.K_LEFT:
-                scale = max(scale - 0.05, 0.1)
-                scale_entry.set_text(f"{scale:.2f}")
         manager.process_events(event)
 
-    # Read angle from input box if changed
+    # 全局键盘检测（无论焦点）
+    keys = pygame.key.get_pressed()
+    # ↑ ↓ 角度调整
+    if keys[pygame.K_UP]:
+        angle_deg += 1
+        angle_entry.set_text(str(angle_deg))
+    if keys[pygame.K_DOWN]:
+        angle_deg -= 1
+        angle_entry.set_text(str(angle_deg))
+    # ← → 缩放调整
+    if keys[pygame.K_RIGHT]:
+        scale = min(scale + 0.01, 5.0)
+        scale_entry.set_text(f"{scale:.2f}")
+    if keys[pygame.K_LEFT]:
+        scale = max(scale - 0.01, 0.1)
+        scale_entry.set_text(f"{scale:.2f}")
+    # R键复位（只触发一次）
+    if keys[pygame.K_r]:
+        if not reset_pressed:
+            angle_deg = 0
+            angle_entry.set_text(str(angle_deg))
+            scale = 1.0
+            scale_entry.set_text(f"{scale:.2f}")
+            reset_pressed = True
+    else:
+        reset_pressed = False
+
+    # Read angle/scale from input boxes
     try:
         new_angle = int(angle_entry.get_text())
         if new_angle != angle_deg:
             angle_deg = new_angle
     except ValueError:
-        pass  # Ignore invalid input
-
-    # Read scale from input box if changed
+        pass
     try:
         new_scale = float(scale_entry.get_text())
         if 0.05 <= new_scale <= 10 and abs(new_scale - scale) > 1e-6:
@@ -150,20 +152,19 @@ while running:
         pass
 
     theta = math.radians(angle_deg)
-    # 1. Rotation matrix
+    # Rotation matrix
     R = np.array([
         [math.cos(theta), -math.sin(theta)],
         [math.sin(theta),  math.cos(theta)]
     ])
-    # 2. Scale matrix
+    # Scale matrix
     S = np.array([
         [scale, 0],
         [0, scale]
     ])
-    # 先旋转后缩放：result = S @ (R @ v) = S * (R*v) = S*(旋转后点)
+    # Apply: first rotate, then scale
     rotated = apply_matrix(points, R)
     transformed_points = apply_matrix(rotated, S)
-    # 你也可以换成先缩放后旋转：rotated = apply_matrix(points, S); transformed_points = apply_matrix(rotated, R)
 
     screen.fill((255, 255, 255))
     draw_cartesian_axes_full(screen, OFFSET, 800, 800, tick=10, axis_len=AXIS_LEN, font=font)
@@ -185,7 +186,7 @@ while running:
         screen.blit(label, (pos[0]+8, pos[1]+8))
 
     # --- Info at top left ---
-    angle_text = font.render("Angle: ↑/↓ to adjust, R to reset, or input. Scale: ←/→ or input.", True, (50, 50, 50))
+    angle_text = font.render("Angle: ↑/↓ or input | Scale: ←/→ or input | R to reset", True, (50, 50, 50))
     screen.blit(angle_text, (20, 20))
 
     manager.update(time_delta)
