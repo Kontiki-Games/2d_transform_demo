@@ -152,71 +152,85 @@ def apply_matrix(points, matrix):
 
 # ========== 主程序 ==========
 pygame.init()
-screen = pygame.display.set_mode((800, 800))
-pygame.display.set_caption("2x2 Matrix Transform Demo")
+screen = pygame.display.set_mode((950, 850))
+pygame.display.set_caption("3x3 Affine Transform Demo")
 clock = pygame.time.Clock()
-manager = pygame_gui.UIManager((800, 800))
+manager = pygame_gui.UIManager((950, 850))
 
 OFFSET = np.array([400, 400])
 AXIS_LEN = 300
 
-# ----------- UI字体和初始参数 -----------
+# UI字体和初始参数
 font = pygame.font.SysFont("Arial", 22, bold=True)
 font_green = pygame.font.SysFont("Arial", 20, bold=True)
 font_purple = pygame.font.SysFont("Arial", 20, bold=True)
 angle_deg = 0
 scale = 1.0
+tx, ty = 0.0, 0.0
 
-# ----------- 顶点初始值和编辑器 -----------
+# 顶点编辑区
 init_points = [
     [-100, -100],
     [100, -100],
     [100, 100],
     [-100, 100]
 ]
-points_editor = PointsEditor(manager, (30, 350), init_points)
+points_editor = PointsEditor(manager, (30, 450), init_points)
 points_label = pygame_gui.elements.UILabel(
-    pygame.Rect((30, 320, 180, 24)), "Polygon Vertices (x, y):", manager
+    pygame.Rect((30, 420, 180, 24)), "Polygon Vertices (x, y):", manager
 )
-# “确认”按钮
 confirm_button = pygame_gui.elements.UIButton(
-    relative_rect=pygame.Rect((30, 480, 120, 30)),
+    relative_rect=pygame.Rect((30, 580, 120, 30)),
     text="Confirm Vertices",
     manager=manager
 )
-current_points = np.array(init_points)  # 实际用于变换/绘制的当前点
+current_points = np.array(init_points)
 
-# ----------- 角度、缩放输入框 -----------
+# 角度/缩放
 angle_entry = pygame_gui.elements.UITextEntryLine(
-    relative_rect=pygame.Rect((600, 20), (80, 30)), manager=manager
+    relative_rect=pygame.Rect((790, 20), (60, 28)), manager=manager
 )
 angle_entry.set_text(str(angle_deg))
 angle_label = pygame_gui.elements.UILabel(
-    relative_rect=pygame.Rect((510, 20), (90, 30)), text="Angle (°):", manager=manager
+    relative_rect=pygame.Rect((730, 20), (60, 28)), text="Angle", manager=manager
 )
 scale_entry = pygame_gui.elements.UITextEntryLine(
-    relative_rect=pygame.Rect((600, 60), (80, 30)), manager=manager
+    relative_rect=pygame.Rect((790, 54), (60, 28)), manager=manager
 )
 scale_entry.set_text(f"{scale:.2f}")
 scale_label = pygame_gui.elements.UILabel(
-    relative_rect=pygame.Rect((510, 60), (90, 30)), text="Scale:", manager=manager
+    relative_rect=pygame.Rect((730, 54), (60, 28)), text="Scale", manager=manager
 )
+# 位移输入
+tx_entry = pygame_gui.elements.UITextEntryLine(
+    relative_rect=pygame.Rect((790, 100), (60, 28)), manager=manager)
+tx_entry.set_text(f"{tx:.2f}")
+tx_label = pygame_gui.elements.UILabel(
+    relative_rect=pygame.Rect((730, 100), (60, 28)), text="Tx", manager=manager)
+ty_entry = pygame_gui.elements.UITextEntryLine(
+    relative_rect=pygame.Rect((790, 134), (60, 28)), manager=manager)
+ty_entry.set_text(f"{ty:.2f}")
+ty_label = pygame_gui.elements.UILabel(
+    relative_rect=pygame.Rect((730, 134), (60, 28)), text="Ty", manager=manager)
 
-# ----------- 2x2矩阵显示控件（只读） -----------
-rot_editor = MatrixEditor(manager, (30, 120), (2, 2), readonly=True)
-scale_editor = MatrixEditor(manager, (200, 120), (2, 2), readonly=True)
-comp_editor = MatrixEditor(manager, (400, 120), (2, 2), readonly=True)
+# 3x3矩阵显示
+rot_editor = MatrixEditor(manager, (30, 120), (3, 3), readonly=True)
+scale_editor = MatrixEditor(manager, (200, 120), (3, 3), readonly=True)
+trans_editor = MatrixEditor(manager, (370, 120), (3, 3), readonly=True)
+comp_editor = MatrixEditor(manager, (540, 120), (3, 3), readonly=True)
 rot_label = pygame_gui.elements.UILabel(pygame.Rect((30, 90, 100, 24)), "Rotation", manager)
-x_label   = pygame_gui.elements.UILabel(pygame.Rect((155, 140, 30, 24)), "×", manager)
+mul1_label = pygame_gui.elements.UILabel(pygame.Rect((170, 158, 30, 24)), "×", manager)
 scale_label2 = pygame_gui.elements.UILabel(pygame.Rect((200, 90, 100, 24)), "Scale", manager)
-eq_label  = pygame_gui.elements.UILabel(pygame.Rect((370, 140, 30, 24)), "=", manager)
-comp_label = pygame_gui.elements.UILabel(pygame.Rect((400, 90, 120, 24)), "Transform", manager)
+mul2_label = pygame_gui.elements.UILabel(pygame.Rect((340, 158, 30, 24)), "×", manager)
+trans_label = pygame_gui.elements.UILabel(pygame.Rect((370, 90, 100, 24)), "Translation", manager)
+eq_label  = pygame_gui.elements.UILabel(pygame.Rect((510, 158, 30, 24)), "=", manager)
+comp_label = pygame_gui.elements.UILabel(pygame.Rect((540, 90, 120, 24)), "Transform", manager)
 
-# ----------- 用户自定义矩阵和切换勾选框 -----------
-user_editor = MatrixEditor(manager, (600, 120), (2, 2), readonly=False)
-user_label = pygame_gui.elements.UILabel(pygame.Rect((600, 90, 120, 24)), "Custom Matrix", manager)
+# 用户自定义矩阵和切换勾选框
+user_editor = MatrixEditor(manager, (730, 170), (3, 3), readonly=False)
+user_label = pygame_gui.elements.UILabel(pygame.Rect((730, 138, 120, 24)), "Custom Matrix", manager)
 use_custom_checkbox = pygame_gui.elements.UICheckBox(
-    relative_rect=pygame.Rect((600, 200, 160, 36)),
+    relative_rect=pygame.Rect((730, 220, 160, 36)),
     text="Use Custom Matrix",
     manager=manager
 )
@@ -237,7 +251,7 @@ while running:
                 current_points = points_editor.get_points()
         manager.process_events(event)
 
-    # 键盘快捷方式和R键复位
+    # 键盘快捷方式、R键、WASD控制
     keys = pygame.key.get_pressed()
     if keys[pygame.K_UP]:
         angle_deg += 1
@@ -257,13 +271,29 @@ while running:
             angle_entry.set_text(str(angle_deg))
             scale = 1.0
             scale_entry.set_text(f"{scale:.2f}")
-            points_editor.set_points(init_points)   # 重置输入框内容
-            current_points = np.array(init_points)  # 重置多边形
+            tx, ty = 0.0, 0.0
+            tx_entry.set_text(f"{tx:.2f}")
+            ty_entry.set_text(f"{ty:.2f}")
+            points_editor.set_points(init_points)
+            current_points = np.array(init_points)
             reset_pressed = True
     else:
         reset_pressed = False
+    # WASD for translation
+    if keys[pygame.K_s]:
+        ty += 1
+        ty_entry.set_text(f"{ty:.2f}")
+    if keys[pygame.K_w]:
+        ty -= 1
+        ty_entry.set_text(f"{ty:.2f}")
+    if keys[pygame.K_d]:
+        tx += 1
+        tx_entry.set_text(f"{tx:.2f}")
+    if keys[pygame.K_a]:
+        tx -= 1
+        tx_entry.set_text(f"{tx:.2f}")
 
-    # 输入框读角度/缩放
+    # 输入框读参数
     try:
         new_angle = int(angle_entry.get_text())
         if new_angle != angle_deg:
@@ -276,47 +306,63 @@ while running:
             scale = new_scale
     except ValueError:
         pass
+    try:
+        new_tx = float(tx_entry.get_text())
+        if abs(new_tx - tx) > 1e-6:
+            tx = new_tx
+    except ValueError:
+        pass
+    try:
+        new_ty = float(ty_entry.get_text())
+        if abs(new_ty - ty) > 1e-6:
+            ty = new_ty
+    except ValueError:
+        pass
 
     theta = math.radians(angle_deg)
     R = np.array([
-        [math.cos(theta), -math.sin(theta)],
-        [math.sin(theta),  math.cos(theta)]
+        [math.cos(theta), -math.sin(theta), 0],
+        [math.sin(theta),  math.cos(theta), 0],
+        [0, 0, 1]
     ])
     S = np.array([
-        [scale, 0],
-        [0, scale]
+        [scale, 0, 0],
+        [0, scale, 0],
+        [0, 0, 1]
     ])
-    composed = S @ R
+    T = np.array([
+        [1, 0, tx],
+        [0, 1, ty],
+        [0, 0, 1]
+    ])
+    composed = T @ S @ R
     rot_editor.set_matrix(R)
     scale_editor.set_matrix(S)
+    trans_editor.set_matrix(T)
     comp_editor.set_matrix(composed)
 
-    # 判断矩阵来源
     use_custom = use_custom_checkbox.is_checked
     if use_custom:
         try:
             active_matrix = user_editor.get_matrix()
         except Exception:
-            active_matrix = np.eye(2)
+            active_matrix = np.eye(3)
     else:
         active_matrix = composed
 
-    # 应用当前多边形和当前矩阵
-    rotated = apply_matrix(current_points, active_matrix)
-    transformed_points = rotated
+    # 齐次化应用变换
+    homog = np.hstack([current_points, np.ones((current_points.shape[0], 1))])
+    transformed_points = (homog @ active_matrix.T)[:, :2]
 
     screen.fill((255, 255, 255))
-    draw_cartesian_axes_full(screen, OFFSET, 800, 800, tick=10, axis_len=AXIS_LEN, font=font)
+    draw_cartesian_axes_full(screen, OFFSET, 950, 850, tick=10, axis_len=AXIS_LEN, font=font)
 
-    # --- Draw polygons ---
     original = current_points + OFFSET
     transformed = transformed_points + OFFSET
     pygame.draw.polygon(screen, (200, 200, 200), original, 2)
     pygame.draw.polygon(screen, (255, 0, 0), transformed, 2)
     for i in range(len(current_points)):
         pygame.draw.line(screen, (0, 150, 0), original[i], transformed[i], 1)
-
-    # --- Label vertices ---
     for i, pos in enumerate(original):
         label = font_green.render(f"p{i+1}", True, (0, 180, 0))
         screen.blit(label, (pos[0]+8, pos[1]-24))
@@ -324,11 +370,11 @@ while running:
         label = font_purple.render(f"p{i+1}'", True, (160, 60, 200))
         screen.blit(label, (pos[0]+8, pos[1]+8))
 
-    angle_text = font.render(
-        "Angle: ↑/↓ or input | Scale: ←/→ or input | R to reset | Confirm to update polygon",
+    info_text = font.render(
+        "Angle: ↑/↓ | Scale: ←/→ | Tx/ty: WASD or input | R: Reset | Confirm: Update Vertices",
         True, (50, 50, 50)
     )
-    screen.blit(angle_text, (20, 20))
+    screen.blit(info_text, (10, 20))
 
     manager.update(time_delta)
     manager.draw_ui(screen)
